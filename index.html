@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Gastos/Ahorro">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="theme-color" content="#111111">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>body{margin:0}[hidden]{display:none!important}</style>
+</head>
+<body>
+<title>Flujo de caja</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="claude:search" content="Calculadora de flujo de caja mensual en modo oscuro. Cada persona escribe sus ingresos y gastos, los ajusta con deslizadores y se ve al momento el ahorro, la tasa de ahorro y un diagrama Sankey.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+/* KPIs arriba, Sankey en medio, controles debajo. Tema oscuro fijo. */
+:root{--bg:#111111;--card:#1c1c1c;--line:#2c2c2c;--fg:#ececec;--mut:#9a9a9a;--inc:#4f9cf9;--exp:#e2e2e2;--ok:#3ecf8e;--bad:#ff5d5d;--warn:#f5b942;color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font-family:Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1040px;margin:0 auto;padding-block:24px 40px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:grid;gap:14px}
+main>*{min-width:0}
+header{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center}
+h1{font-size:22px;margin:0}h2{font-size:13px;margin:0 0 12px;color:var(--mut);font-weight:600}
+button{font:600 13px Inter,system-ui,sans-serif;background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:9px 14px;cursor:pointer}
+button:hover{border-color:#555}
+:focus-visible{outline:2px solid var(--inc);outline-offset:2px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}
+.lab{font-size:13px;color:var(--mut)}
+.num{font-size:32px;font-weight:700;margin-top:4px}
+.note{font-size:13px;margin-top:6px;color:var(--warn)}
+.scroll{overflow-x:auto}
+svg{display:block}
+svg text{font-size:12px;fill:var(--fg);paint-order:stroke;stroke:var(--card);stroke-width:3px}
+svg text .v{fill:var(--mut)}
+.flow{fill-opacity:.3;cursor:pointer}.flow:hover,.flow:focus{fill-opacity:.6}
+.node{cursor:pointer}
+#tip{position:fixed;pointer-events:none;background:#262626;border:1px solid #444;border-radius:8px;padding:8px 10px;font-size:13px;z-index:20;max-width:240px}
+.controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:10px 24px}
+.ctl{display:grid;grid-template-columns:1fr auto;gap:4px 10px;align-items:center;min-width:0}
+.ctl label{font-size:14px;display:flex;gap:8px;align-items:center}
+.dot{width:10px;height:10px;border-radius:3px;background:var(--c)}
+.money{display:flex;align-items:center;gap:4px;color:var(--mut)}
+input[type=number]{width:92px;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:6px 8px;font:500 14px Inter,system-ui,sans-serif;text-align:right}
+input[type=range]{grid-column:1/-1;width:100%;accent-color:var(--c);margin:4px 0 8px}
+.tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center;font-size:13px;color:var(--mut)}
+select,input[type=text],.tools input{background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:7px 8px;font:500 14px Inter,system-ui,sans-serif;min-width:0}
+.tools input{width:92px}
+.name{display:flex;align-items:center;gap:8px;min-width:0}.name input{width:100%}
+.ctl{grid-template-columns:minmax(0,1fr) auto auto}
+.del{padding:6px 10px;color:var(--mut)}
+.add{margin-top:8px}
+.empty{color:var(--mut);padding:24px 0;text-align:center}
+</style>
+<main>
+<header><h1>Flujo de caja mensual</h1>
+<div class="tools">
+  <label>Moneda <select id="cur"><option>£</option><option>€</option><option>$</option></select></label>
+  <label>Objetivo de ahorro <input type="number" id="goal" min="0" step="any" inputmode="decimal" placeholder="0"></label>
+  <button id="reset" type="button">Vaciar todo</button>
+</div></header>
+<section class="kpis" aria-live="polite">
+  <div class="card"><div class="lab">Total de gastos</div><div class="num" id="kExp"></div></div>
+  <div class="card"><div class="lab" id="kSavLab">Ahorro libre mensual</div><div class="num" id="kSav"></div><div class="note" id="note"></div></div>
+  <div class="card"><div class="lab">Tasa de ahorro</div><div class="num" id="kRate"></div></div>
+</section>
+<section class="card"><h2>A dónde va tu dinero</h2><div class="scroll" id="wrap"></div></section>
+<section class="card"><h2>Ingresos</h2><div class="controls" id="cInc"></div><button type="button" class="add" id="addInc">+ Añadir ingreso</button></section>
+<section class="card"><h2>Gastos</h2><div class="controls" id="cExp"></div><button type="button" class="add" id="addExp">+ Añadir gasto</button></section>
+</main>
+<div id="tip" hidden></div>
+<script>
+const COLORS=['#a78bfa','#f472b6','#fb923c','#facc15','#f87171','#2dd4bf','#38bdf8','#93a4ff','#e879f9','#a3e635'];
+const KEY='flujo-caja-v2';
+const $=id=>document.getElementById(id);
+const blank=()=>({cur:'£',goal:'',inc:[{name:'Sueldo',v:''}],exp:[{name:'Alquiler',v:''},{name:'Comida',v:''},{name:'Ocio',v:''}]});
+let st=blank();
+try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&Array.isArray(d.inc)&&Array.isArray(d.exp))st=d}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}};
+const num=v=>Math.max(0,parseFloat(v)||0);
+const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const money=n=>(n<0?'-':'')+st.cur+Math.abs(n).toLocaleString('en-GB',{minimumFractionDigits:2,maximumFractionDigits:2});
+const sum=a=>a.reduce((t,i)=>t+Math.round(num(i.v)*100),0)/100;
+const colorOf=i=>COLORS[i%COLORS.length];
+
+function row(kind,item,i){
+  const color=kind==='inc'?'#4f9cf9':colorOf(i),word=kind==='inc'?'ingreso':'gasto';
+  const d=document.createElement('div');d.className='ctl';d.style.setProperty('--c',color);
+  const top=()=>Math.max(kind==='inc'?3000:500,Math.ceil(num(item.v)*1.5/100)*100);
+  d.innerHTML=`<span class="name"><span class="dot"></span><input type="text" maxlength="30" placeholder="Nombre del ${word}" aria-label="Nombre del ${word}"></span><span class="money"><span class="sym">${st.cur}</span><input type="number" inputmode="decimal" min="0" step="any" placeholder="0" aria-label="Importe"></span><button type="button" class="del" aria-label="Quitar ${word}">✕</button><input type="range" min="0" step="1" aria-label="Deslizador de importe">`;
+  const [t,n,r]=d.querySelectorAll('input');
+  t.value=item.name;n.value=item.v;r.max=top();r.value=num(item.v);
+  const changed=()=>{save();render()};
+  t.addEventListener('input',()=>{item.name=t.value;changed()});
+  n.addEventListener('input',()=>{item.v=n.value===''?'':num(n.value);r.max=top();r.value=num(item.v);changed()});
+  r.addEventListener('input',()=>{item.v=+r.value;n.value=r.value;changed()});
+  d.querySelector('.del').addEventListener('click',()=>{st[kind].splice(st[kind].indexOf(item),1);save();build()});
+  return d;
+}
+function build(){
+  $('cInc').replaceChildren(...st.inc.map((x,i)=>row('inc',x,i)));
+  $('cExp').replaceChildren(...st.exp.map((x,i)=>row('exp',x,i)));
+  $('cur').value=st.cur;$('goal').value=st.goal;
+  render();
+}
+['inc','exp'].forEach(k=>$(k==='inc'?'addInc':'addExp').addEventListener('click',()=>{
+  st[k].push({name:'',v:''});save();build();
+  $(k==='inc'?'cInc':'cExp').lastChild.querySelector('input').focus();
+}));
+$('cur').addEventListener('change',e=>{st.cur=e.target.value;save();build()});
+$('goal').addEventListener('input',e=>{st.goal=e.target.value;save();render()});
+let armed;
+$('reset').addEventListener('click',e=>{
+  const b=e.target;
+  if(!armed){b.textContent='¿Seguro? Pulsa otra vez';armed=setTimeout(()=>{armed=0;b.textContent='Vaciar todo'},3000);return}
+  clearTimeout(armed);armed=0;b.textContent='Vaciar todo';st=blank();save();build();
+});
+
+function render(){
+  const inc=sum(st.inc),exp=sum(st.exp),sav=Math.round((inc-exp)*100)/100;
+  const col=!inc&&!exp?'var(--fg)':sav<0?'var(--bad)':'var(--ok)';
+  $('kExp').textContent=money(exp);
+  $('kSav').textContent=money(sav);$('kSav').style.color=col;
+  $('kSavLab').textContent=sav<0?'Ahorro libre mensual (déficit)':'Ahorro libre mensual';
+  $('kRate').textContent=inc>0?(sav/inc*100).toFixed(1)+'%':'—';$('kRate').style.color=col;
+  const goal=num(st.goal),gap=Math.round((goal-sav)*100)/100;
+  $('note').textContent=!goal?'':gap>0?`Te faltan ${money(gap)} para tu objetivo de ${money(goal)}/mes`:`Objetivo de ${money(goal)}/mes cumplido`;
+  $('note').style.color=gap>0?'var(--warn)':'var(--ok)';
+  sankey(inc,exp,sav);
+}
+
+function sankey(inc,exp,sav){
+  hideTip();
+  if(!inc&&!exp){$('wrap').innerHTML='<div class="empty">Escribe tus ingresos y gastos abajo y aquí verás a dónde va tu dinero.</div>';return}
+  const W=Math.max(640,$('wrap').clientWidth),NW=14,x0=0,x1=Math.round(W*.37),x2=W-190;
+  const k=320/Math.max(inc,exp,1),top=40;
+  const cats=st.exp.map((x,i)=>({name:x.name||'Sin nombre',v:num(x.v),color:colorOf(i)})).filter(c=>c.v>0);
+  const deficit=Math.max(0,-sav),saving=Math.max(0,sav);
+  let s='',nodes='',labels='';
+  const tips=[];
+  const tipText=(name,v)=>tips.push([name,money(v),inc>0?(v/inc*100).toFixed(1)+'% del ingreso':'Sin ingresos'])-1;
+  const link=(ax,ay,bx,by,h,color,name,v)=>{
+    const m=(ax+bx)/2;h=Math.max(h,1);
+    s+=`<path class="flow" tabindex="0" fill="${color}" data-tip="${tipText(name,v)}" d="M${ax},${ay}C${m},${ay} ${m},${by} ${bx},${by}V${by+h}C${m},${by+h} ${m},${ay+h} ${ax},${ay+h}Z"/>`;
+  };
+  const node=(x,y,h,color,name,v)=>{nodes+=`<rect class="node" tabindex="0" x="${x}" y="${y}" width="${NW}" height="${Math.max(h,2)}" rx="2" fill="${color}" data-tip="${tipText(name,v)}"/>`};
+  const label=(x,y,name,v)=>{labels+=`<text x="${x}" y="${y}">${esc(name.length>18?name.slice(0,17)+'…':name)} <tspan class="v">${money(v)}</tspan></text>`};
+
+  const hInc=inc*k,hExp=exp*k,hSav=saving*k,hDef=deficit*k;
+  const fromInc=Math.min(inc,exp)*k;
+  // columnas
+  node(x0,top,hInc,'var(--inc)','Ingresos totales',inc);label(x0,top-10,'Ingresos totales',inc);
+  node(x1,top,hExp,'var(--exp)','Gastos mensuales',exp);label(x1-40,top-10,'Gastos mensuales',exp);
+  if(fromInc>0) link(x0+NW,top,x1,top,fromInc,'var(--inc)','Ingresos → Gastos',Math.min(inc,exp));
+  let bottom=top+Math.max(hInc,hExp);
+  if(saving>0){
+    const y=top+hExp+34;
+    link(x0+NW,top+fromInc,x1,y,hSav,'var(--ok)','Ahorro libre',saving);
+    node(x1,y,hSav,'var(--ok)','Ahorro libre',saving);
+    label(x1-20,y+Math.max(hSav,2)+18,'Ahorro libre',saving);
+    bottom=Math.max(bottom,y+hSav+28);
+  }
+  if(deficit>0){
+    const y=top+hInc+34;
+    link(x0+NW,y,x1,top+fromInc,hDef,'var(--bad)','Déficit',deficit);
+    node(x0,y,hDef,'var(--bad)','Déficit',deficit);
+    label(x0,y+Math.max(hDef,2)+18,'Déficit',deficit);
+    bottom=Math.max(bottom,y+hDef+28);
+  }
+  let src=top,dst=top-6;
+  cats.forEach(c=>{
+    const v=c.v,h=v*k,slot=Math.max(h,22),y=dst+(slot-h)/2;
+    link(x1+NW,src,x2,y,h,c.color,c.name,v);
+    node(x2,y,h,c.color,c.name,v);
+    label(x2+NW+8,y+h/2+4,c.name,v);
+    src+=h;dst+=slot+8;
+  });
+  const H=Math.ceil(Math.max(bottom,dst)+12);
+  $('wrap').innerHTML=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Diagrama Sankey: ingresos ${money(inc)}, gastos ${money(exp)}, ahorro ${money(sav)}">${s}${nodes}<g style="pointer-events:none">${labels}</g></svg>`;
+  $('wrap').tips=tips;
+}
+
+const tip=$('tip');
+function hideTip(){tip.hidden=true}
+function showTip(el,x,y){
+  const [a,b,c]=$('wrap').tips[el.dataset.tip].map(esc);
+  tip.innerHTML=`<b>${a}</b><br>${b}<br>${c}`;tip.hidden=false;
+  tip.style.left=Math.max(8,Math.min(x+12,innerWidth-tip.offsetWidth-8))+'px';
+  tip.style.top=Math.max(8,Math.min(y+12,innerHeight-tip.offsetHeight-8))+'px';
+}
+const w=$('wrap');
+['pointermove','pointerdown'].forEach(ev=>w.addEventListener(ev,e=>{const t=e.target.closest('[data-tip]');t?showTip(t,e.clientX,e.clientY):hideTip()}));
+w.addEventListener('pointerleave',e=>{if(e.pointerType==='mouse')hideTip()});
+w.addEventListener('focusin',e=>{if(e.target.dataset.tip!==undefined){const r=e.target.getBoundingClientRect();showTip(e.target,r.left+r.width/2,r.top+r.height/2)}});
+w.addEventListener('focusout',hideTip);
+addEventListener('scroll',hideTip,{passive:true});
+addEventListener('resize',render);
+build();
+</script>
+</body>
+</html>
