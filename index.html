@@ -55,29 +55,38 @@ select,input[type=text],.tools input{background:var(--bg);color:var(--fg);border
 .empty{color:var(--mut);padding:24px 0;text-align:center}
 </style>
 <main>
-<header><h1>Flujo de caja mensual</h1>
+<header><h1 data-i="title"></h1>
 <div class="tools">
-  <label>Moneda <select id="cur"><option>£</option><option>€</option><option>$</option></select></label>
-  <label>Objetivo de ahorro <input type="number" id="goal" min="0" step="any" inputmode="decimal" placeholder="0"></label>
-  <button id="reset" type="button">Vaciar todo</button>
+  <select id="lang" aria-label="Idioma / Language"><option value="es">ES</option><option value="en">EN</option></select>
+  <label><span data-i="cur"></span> <select id="cur"><option>£</option><option>€</option><option>$</option></select></label>
+  <label><span data-i="goal"></span> <input type="number" id="goal" min="0" step="any" inputmode="decimal" placeholder="0"></label>
+  <button id="reset" type="button" data-i="clear"></button>
 </div></header>
 <section class="kpis" aria-live="polite">
-  <div class="card"><div class="lab">Total de gastos</div><div class="num" id="kExp"></div></div>
+  <div class="card"><div class="lab" data-i="totalExp"></div><div class="num" id="kExp"></div></div>
   <div class="card"><div class="lab" id="kSavLab">Ahorro libre mensual</div><div class="num" id="kSav"></div><div class="note" id="note"></div></div>
-  <div class="card"><div class="lab">Tasa de ahorro</div><div class="num" id="kRate"></div></div>
+  <div class="card"><div class="lab" data-i="rate"></div><div class="num" id="kRate"></div></div>
 </section>
-<section class="card"><h2>A dónde va tu dinero</h2><div class="scroll" id="wrap"></div></section>
-<section class="card"><h2>Ingresos</h2><div class="controls" id="cInc"></div><button type="button" class="add" id="addInc">+ Añadir ingreso</button></section>
-<section class="card"><h2>Gastos</h2><div class="controls" id="cExp"></div><button type="button" class="add" id="addExp">+ Añadir gasto</button></section>
+<section class="card"><h2 data-i="where"></h2><div class="scroll" id="wrap"></div></section>
+<section class="card"><h2 data-i="income"></h2><div class="controls" id="cInc"></div><button type="button" class="add" id="addInc" data-i="addInc"></button></section>
+<section class="card"><h2 data-i="expenses"></h2><div class="controls" id="cExp"></div><button type="button" class="add" id="addExp" data-i="addExp"></button></section>
 </main>
 <div id="tip" hidden></div>
 <script>
 const COLORS=['#a78bfa','#f472b6','#fb923c','#facc15','#f87171','#2dd4bf','#38bdf8','#93a4ff','#e879f9','#a3e635'];
 const KEY='flujo-caja-v2';
 const $=id=>document.getElementById(id);
-const blank=()=>({cur:'£',goal:'',inc:[{name:'Sueldo',v:''}],exp:[{name:'Alquiler',v:''},{name:'Comida',v:''},{name:'Ocio',v:''}]});
+const TXT={
+es:{title:'Flujo de caja mensual',cur:'Moneda',goal:'Objetivo de ahorro',clear:'Vaciar todo',sure:'¿Seguro? Pulsa otra vez',totalExp:'Total de gastos',rate:'Tasa de ahorro',free:'Ahorro libre mensual',deficitLab:'Ahorro libre mensual (déficit)',where:'A dónde va tu dinero',income:'Ingresos',expenses:'Gastos',addInc:'+ Añadir ingreso',addExp:'+ Añadir gasto',nameInc:'Nombre del ingreso',nameExp:'Nombre del gasto',delInc:'Quitar ingreso',delExp:'Quitar gasto',amount:'Importe',slider:'Deslizador de importe',empty:'Escribe tus ingresos y gastos abajo y aquí verás a dónde va tu dinero.',noName:'Sin nombre',totalInc:'Ingresos totales',monthExp:'Gastos mensuales',incToExp:'Ingresos → Gastos',saving:'Ahorro libre',deficit:'Déficit',ofInc:'del ingreso',noInc:'Sin ingresos',diagram:'Diagrama Sankey',short:(g,t)=>`Te faltan ${g} para tu objetivo de ${t}/mes`,met:t=>`Objetivo de ${t}/mes cumplido`},
+en:{title:'Monthly cash flow',cur:'Currency',goal:'Savings goal',clear:'Clear all',sure:'Sure? Tap again',totalExp:'Total outgoings',rate:'Savings rate',free:'Left over each month',deficitLab:'Left over each month (shortfall)',where:'Where your money goes',income:'Income',expenses:'Outgoings',addInc:'+ Add income',addExp:'+ Add outgoing',nameInc:'Income name',nameExp:'Outgoing name',delInc:'Remove income',delExp:'Remove outgoing',amount:'Amount',slider:'Amount slider',empty:'Enter your income and outgoings below to see where your money goes.',noName:'Unnamed',totalInc:'Total income',monthExp:'Monthly outgoings',incToExp:'Income → Outgoings',saving:'Savings',deficit:'Shortfall',ofInc:'of income',noInc:'No income',diagram:'Sankey diagram',short:(g,t)=>`You're ${g} short of your ${t}/month goal`,met:t=>`${t}/month goal reached`}
+};
+const DEF=[['Sueldo','Salary'],['Alquiler','Rent'],['Comida','Food'],['Ocio','Going out']];
+const phone=()=>(navigator.language||'').toLowerCase().startsWith('es')?'es':'en';
+const L=()=>TXT[st.lang];
+const blank=(lang=phone())=>{const i=lang==='es'?0:1,r=n=>({name:DEF[n][i],v:''});return{lang,cur:'£',goal:'',inc:[r(0)],exp:[r(1),r(2),r(3)]}};
 let st=blank();
 try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&Array.isArray(d.inc)&&Array.isArray(d.exp))st=d}catch(e){}
+if(!TXT[st.lang])st.lang=phone();
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}};
 const num=v=>Math.max(0,parseFloat(v)||0);
 const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -86,10 +95,10 @@ const sum=a=>a.reduce((t,i)=>t+Math.round(num(i.v)*100),0)/100;
 const colorOf=i=>COLORS[i%COLORS.length];
 
 function row(kind,item,i){
-  const color=kind==='inc'?'#4f9cf9':colorOf(i),word=kind==='inc'?'ingreso':'gasto';
+  const color=kind==='inc'?'#4f9cf9':colorOf(i),K=kind==='inc'?'Inc':'Exp';
   const d=document.createElement('div');d.className='ctl';d.style.setProperty('--c',color);
   const top=()=>Math.max(kind==='inc'?3000:500,Math.ceil(num(item.v)*1.5/100)*100);
-  d.innerHTML=`<span class="name"><span class="dot"></span><input type="text" maxlength="30" placeholder="Nombre del ${word}" aria-label="Nombre del ${word}"></span><span class="money"><span class="sym">${st.cur}</span><input type="number" inputmode="decimal" min="0" step="any" placeholder="0" aria-label="Importe"></span><button type="button" class="del" aria-label="Quitar ${word}">✕</button><input type="range" min="0" step="1" aria-label="Deslizador de importe">`;
+  d.innerHTML=`<span class="name"><span class="dot"></span><input type="text" maxlength="30" placeholder="${L()['name'+K]}" aria-label="${L()['name'+K]}"></span><span class="money"><span class="sym">${st.cur}</span><input type="number" inputmode="decimal" min="0" step="any" placeholder="0" aria-label="${L().amount}"></span><button type="button" class="del" aria-label="${L()['del'+K]}">✕</button><input type="range" min="0" step="1" aria-label="${L().slider}">`;
   const [t,n,r]=d.querySelectorAll('input');
   t.value=item.name;n.value=item.v;r.max=top();r.value=num(item.v);
   const changed=()=>{save();render()};
@@ -100,6 +109,12 @@ function row(kind,item,i){
   return d;
 }
 function build(){
+  const li=st.lang==='es'?0:1;
+  [...st.inc,...st.exp].forEach(x=>{const p=DEF.find(p=>p.includes(x.name));if(p)x.name=p[li]});
+  document.documentElement.lang=st.lang==='es'?'es':'en-GB';
+  document.title=L().title;
+  document.querySelectorAll('[data-i]').forEach(el=>el.textContent=L()[el.dataset.i]);
+  $('lang').value=st.lang;
   $('cInc').replaceChildren(...st.inc.map((x,i)=>row('inc',x,i)));
   $('cExp').replaceChildren(...st.exp.map((x,i)=>row('exp',x,i)));
   $('cur').value=st.cur;$('goal').value=st.goal;
@@ -109,13 +124,14 @@ function build(){
   st[k].push({name:'',v:''});save();build();
   $(k==='inc'?'cInc':'cExp').lastChild.querySelector('input').focus();
 }));
+$('lang').addEventListener('change',e=>{st.lang=e.target.value;save();build()});
 $('cur').addEventListener('change',e=>{st.cur=e.target.value;save();build()});
 $('goal').addEventListener('input',e=>{st.goal=e.target.value;save();render()});
 let armed;
 $('reset').addEventListener('click',e=>{
   const b=e.target;
-  if(!armed){b.textContent='¿Seguro? Pulsa otra vez';armed=setTimeout(()=>{armed=0;b.textContent='Vaciar todo'},3000);return}
-  clearTimeout(armed);armed=0;b.textContent='Vaciar todo';st=blank();save();build();
+  if(!armed){b.textContent=L().sure;armed=setTimeout(()=>{armed=0;b.textContent=L().clear},3000);return}
+  clearTimeout(armed);armed=0;b.textContent=L().clear;st=blank(st.lang);save();build();
 });
 
 function render(){
@@ -123,24 +139,24 @@ function render(){
   const col=!inc&&!exp?'var(--fg)':sav<0?'var(--bad)':'var(--ok)';
   $('kExp').textContent=money(exp);
   $('kSav').textContent=money(sav);$('kSav').style.color=col;
-  $('kSavLab').textContent=sav<0?'Ahorro libre mensual (déficit)':'Ahorro libre mensual';
+  $('kSavLab').textContent=sav<0?L().deficitLab:L().free;
   $('kRate').textContent=inc>0?(sav/inc*100).toFixed(1)+'%':'—';$('kRate').style.color=col;
   const goal=num(st.goal),gap=Math.round((goal-sav)*100)/100;
-  $('note').textContent=!goal?'':gap>0?`Te faltan ${money(gap)} para tu objetivo de ${money(goal)}/mes`:`Objetivo de ${money(goal)}/mes cumplido`;
+  $('note').textContent=!goal?'':gap>0?L().short(money(gap),money(goal)):L().met(money(goal));
   $('note').style.color=gap>0?'var(--warn)':'var(--ok)';
   sankey(inc,exp,sav);
 }
 
 function sankey(inc,exp,sav){
   hideTip();
-  if(!inc&&!exp){$('wrap').innerHTML='<div class="empty">Escribe tus ingresos y gastos abajo y aquí verás a dónde va tu dinero.</div>';return}
+  if(!inc&&!exp){$('wrap').innerHTML=`<div class="empty">${L().empty}</div>`;return}
   const W=Math.max(640,$('wrap').clientWidth),NW=14,x0=0,x1=Math.round(W*.37),x2=W-190;
   const k=320/Math.max(inc,exp,1),top=40;
-  const cats=st.exp.map((x,i)=>({name:x.name||'Sin nombre',v:num(x.v),color:colorOf(i)})).filter(c=>c.v>0);
+  const cats=st.exp.map((x,i)=>({name:x.name||L().noName,v:num(x.v),color:colorOf(i)})).filter(c=>c.v>0);
   const deficit=Math.max(0,-sav),saving=Math.max(0,sav);
   let s='',nodes='',labels='';
   const tips=[];
-  const tipText=(name,v)=>tips.push([name,money(v),inc>0?(v/inc*100).toFixed(1)+'% del ingreso':'Sin ingresos'])-1;
+  const tipText=(name,v)=>tips.push([name,money(v),inc>0?(v/inc*100).toFixed(1)+'% '+L().ofInc:L().noInc])-1;
   const link=(ax,ay,bx,by,h,color,name,v)=>{
     const m=(ax+bx)/2;h=Math.max(h,1);
     s+=`<path class="flow" tabindex="0" fill="${color}" data-tip="${tipText(name,v)}" d="M${ax},${ay}C${m},${ay} ${m},${by} ${bx},${by}V${by+h}C${m},${by+h} ${m},${ay+h} ${ax},${ay+h}Z"/>`;
@@ -151,22 +167,22 @@ function sankey(inc,exp,sav){
   const hInc=inc*k,hExp=exp*k,hSav=saving*k,hDef=deficit*k;
   const fromInc=Math.min(inc,exp)*k;
   // columnas
-  node(x0,top,hInc,'var(--inc)','Ingresos totales',inc);label(x0,top-10,'Ingresos totales',inc);
-  node(x1,top,hExp,'var(--exp)','Gastos mensuales',exp);label(x1-40,top-10,'Gastos mensuales',exp);
-  if(fromInc>0) link(x0+NW,top,x1,top,fromInc,'var(--inc)','Ingresos → Gastos',Math.min(inc,exp));
+  node(x0,top,hInc,'var(--inc)',L().totalInc,inc);label(x0,top-10,L().totalInc,inc);
+  node(x1,top,hExp,'var(--exp)',L().monthExp,exp);label(x1-40,top-10,L().monthExp,exp);
+  if(fromInc>0) link(x0+NW,top,x1,top,fromInc,'var(--inc)',L().incToExp,Math.min(inc,exp));
   let bottom=top+Math.max(hInc,hExp);
   if(saving>0){
     const y=top+hExp+34;
-    link(x0+NW,top+fromInc,x1,y,hSav,'var(--ok)','Ahorro libre',saving);
-    node(x1,y,hSav,'var(--ok)','Ahorro libre',saving);
-    label(x1-20,y+Math.max(hSav,2)+18,'Ahorro libre',saving);
+    link(x0+NW,top+fromInc,x1,y,hSav,'var(--ok)',L().saving,saving);
+    node(x1,y,hSav,'var(--ok)',L().saving,saving);
+    label(x1-20,y+Math.max(hSav,2)+18,L().saving,saving);
     bottom=Math.max(bottom,y+hSav+28);
   }
   if(deficit>0){
     const y=top+hInc+34;
-    link(x0+NW,y,x1,top+fromInc,hDef,'var(--bad)','Déficit',deficit);
-    node(x0,y,hDef,'var(--bad)','Déficit',deficit);
-    label(x0,y+Math.max(hDef,2)+18,'Déficit',deficit);
+    link(x0+NW,y,x1,top+fromInc,hDef,'var(--bad)',L().deficit,deficit);
+    node(x0,y,hDef,'var(--bad)',L().deficit,deficit);
+    label(x0,y+Math.max(hDef,2)+18,L().deficit,deficit);
     bottom=Math.max(bottom,y+hDef+28);
   }
   let src=top,dst=top-6;
@@ -178,7 +194,7 @@ function sankey(inc,exp,sav){
     src+=h;dst+=slot+8;
   });
   const H=Math.ceil(Math.max(bottom,dst)+12);
-  $('wrap').innerHTML=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Diagrama Sankey: ingresos ${money(inc)}, gastos ${money(exp)}, ahorro ${money(sav)}">${s}${nodes}<g style="pointer-events:none">${labels}</g></svg>`;
+  $('wrap').innerHTML=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${L().diagram}: ${L().income} ${money(inc)}, ${L().expenses} ${money(exp)}, ${L().saving} ${money(sav)}">${s}${nodes}<g style="pointer-events:none">${labels}</g></svg>`;
   $('wrap').tips=tips;
 }
 
